@@ -1,0 +1,405 @@
+diff --git a/package/boot/uboot-envtools/files/mediatek_filogic b/package/boot/uboot-envtools/files/mediatek_filogic
+index a90aa71..b8d6be4 100644
+--- a/package/boot/uboot-envtools/files/mediatek_filogic
++++ b/package/boot/uboot-envtools/files/mediatek_filogic
+@@ -46,7 +46,6 @@ netcore,n60|\
+ netcore,n60-pro|\
+ netis,nx31|\
+ nokia,ea0326gmp|\
+-qihoo,360t7|\
+ routerich,ax3000-ubootmod|\
+ tplink,tl-7dr7230-v1|\
+ tplink,tl-7dr7230-v2|\
+@@ -76,6 +75,9 @@ huasifei,wh3000-emmc)
+ asus,rt-ax59u)
+ 	ubootenv_add_uci_config "/dev/mtd0" "0x100000" "0x20000" "0x20000"
+ 	;;
++qihoo,360t7)
++	ubootenv_add_uci_config "/dev/mtd$(find_mtd_index u-boot-env)" "0x0" "0x80000" "0x20000" "1"
++	;;
+ bananapi,bpi-r3|\
+ bananapi,bpi-r3-mini|\
+ bananapi,bpi-r4|\
+diff --git a/package/boot/uboot-mediatek/Makefile b/package/boot/uboot-mediatek/Makefile
+index 80452ba..5d4d3b5 100644
+--- a/package/boot/uboot-mediatek/Makefile
++++ b/package/boot/uboot-mediatek/Makefile
+@@ -584,7 +584,7 @@ endef
+ define U-Boot/mt7981_qihoo_360t7
+   NAME:=Qihoo 360T7
+   BUILD_SUBTARGET:=filogic
+-  BUILD_DEVICES:=qihoo_360t7
++  BUILD_DEVICES:=
+   UBOOT_CONFIG:=mt7981_qihoo-360t7
+   UBOOT_IMAGE:=u-boot.fip
+   BL2_BOOTDEV:=spim-nand
+diff --git a/target/linux/mediatek/dts/mt7981b-qihoo-360t7.dts b/target/linux/mediatek/dts/mt7981b-qihoo-360t7.dts
+index f167600..6130feb 100644
+--- a/target/linux/mediatek/dts/mt7981b-qihoo-360t7.dts
++++ b/target/linux/mediatek/dts/mt7981b-qihoo-360t7.dts
+@@ -20,8 +20,7 @@
+ 	};
+ 
+ 	chosen {
+-		bootargs-append = " root=/dev/fit0 rootwait";
+-		rootdisk = <&ubi_rootdisk>;
++		bootargs-append = " rootwait";
+ 		stdout-path = "serial0:115200n8";
+ 	};
+ 
+@@ -138,11 +137,6 @@
+ 				reg = <0x0580000 0x6c00000>;
+ 				compatible = "linux,ubi";
+ 
+-				volumes {
+-					ubi_rootdisk: ubi-volume-fit {
+-						volname = "fit";
+-					};
+-				};
+ 			};
+ 
+ 			partition@7180000 {
+diff --git a/target/linux/mediatek/filogic/base-files/etc/board.d/02_network b/target/linux/mediatek/filogic/base-files/etc/board.d/02_network
+index 5be5cbc..30576c1 100644
+--- a/target/linux/mediatek/filogic/base-files/etc/board.d/02_network
++++ b/target/linux/mediatek/filogic/base-files/etc/board.d/02_network
+@@ -10,6 +10,7 @@ mediatek_setup_interfaces()
+ 	case $board in
+ 	abt,asr3000|\
+ 	cmcc,rax3000m|\
++	cmcc,rax3000m-emmc|\
+ 	cmcc,rax3000me|\
+ 	h3c,magic-nx30-pro|\
+ 	h3c,magic-nx30-pro-nmbm|\
+diff --git a/target/linux/mediatek/filogic/base-files/lib/upgrade/platform.sh b/target/linux/mediatek/filogic/base-files/lib/upgrade/platform.sh
+index 78e506a..66f5855 100755
+--- a/target/linux/mediatek/filogic/base-files/lib/upgrade/platform.sh
++++ b/target/linux/mediatek/filogic/base-files/lib/upgrade/platform.sh
+@@ -91,7 +91,6 @@ platform_do_upgrade() {
+ 	openwrt,one|\
+ 	netcore,n60|\
+ 	netcore,n60-pro|\
+-	qihoo,360t7|\
+ 	routerich,ax3000-ubootmod|\
+ 	tplink,tl-7dr7230-v1|\
+ 	tplink,tl-7dr7230-v2|\
+@@ -190,6 +189,15 @@ platform_do_upgrade() {
+ 		CI_ROOT_UBIPART=ubi
+ 		nand_do_upgrade "$1"
+ 		;;
++	cmcc,rax3000m-emmc)
++		CI_KERNPART="kernel"
++		CI_ROOTPART="rootfs"
++		emmc_do_upgrade "$1"
++		;;
++	qihoo,360t7)
++		CI_UBIPART="ubi"
++		nand_do_upgrade "$1"
++		;;
+ 	*)
+ 		nand_do_upgrade "$1"
+ 		;;
+diff --git a/target/linux/mediatek/image/filogic.mk b/target/linux/mediatek/image/filogic.mk
+index 0b01627..db7dad4 100644
+--- a/target/linux/mediatek/image/filogic.mk
++++ b/target/linux/mediatek/image/filogic.mk
+@@ -695,6 +695,23 @@ define Device/cmcc_rax3000me
+ endef
+ TARGET_DEVICES += cmcc_rax3000me
+ 
++define Device/cmcc_rax3000m-emmc-mtk
++  DEVICE_VENDOR := CMCC
++  DEVICE_MODEL := RAX3000M EMMC
++  DEVICE_VARIANT := (MTK layout, mainline mt76)
++  DEVICE_DTS := mt7981b-cmcc-rax3000m-emmc-mtk
++  DEVICE_DTS_DIR := ../dts
++  BOARD_NAME := cmcc_rax3000m-emmc
++  DEVICE_PACKAGES := kmod-mt7915e kmod-mt7981-firmware mt7981-wo-firmware \
++	kmod-usb3 usbutils automount f2fsck mkf2fs
++  SUPPORTED_DEVICES += cmcc,rax3000m-emmc
++  KERNEL := kernel-bin | lzma | fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb
++  KERNEL_INITRAMFS := kernel-bin | lzma | \
++	fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb with-initrd | pad-to 64k
++  IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
++endef
++TARGET_DEVICES += cmcc_rax3000m-emmc-mtk
++
+ define Device/comfast_cf-e393ax
+   DEVICE_VENDOR := COMFAST
+   DEVICE_MODEL := CF-E393AX
+@@ -1882,22 +1899,11 @@ define Device/qihoo_360t7
+   DEVICE_MODEL := 360T7
+   DEVICE_DTS := mt7981b-qihoo-360t7
+   DEVICE_DTS_DIR := ../dts
+-  UBINIZE_OPTS := -E 5
+   BLOCKSIZE := 128k
+   PAGESIZE := 2048
+   KERNEL_IN_UBI := 1
+-  UBOOTENV_IN_UBI := 1
+-  IMAGES := sysupgrade.itb
+-  KERNEL_INITRAMFS_SUFFIX := -recovery.itb
+-  KERNEL := kernel-bin | gzip
+-  KERNEL_INITRAMFS := kernel-bin | lzma | \
+-        fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb with-initrd | pad-to 64k
+-  IMAGE/sysupgrade.itb := append-kernel | \
+-        fit gzip $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb external-static-with-rootfs | append-metadata
+   DEVICE_PACKAGES := kmod-mt7915e kmod-mt7981-firmware mt7981-wo-firmware
+-  ARTIFACTS := preloader.bin bl31-uboot.fip
+-  ARTIFACT/preloader.bin := mt7981-bl2 spim-nand-ddr3
+-  ARTIFACT/bl31-uboot.fip := mt7981-bl31-uboot qihoo_360t7
++  IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
+ endef
+ TARGET_DEVICES += qihoo_360t7
+ 
+diff --git a/target/linux/mediatek/dts/mt7981b-cmcc-rax3000m-emmc-mtk.dts b/target/linux/mediatek/dts/mt7981b-cmcc-rax3000m-emmc-mtk.dts
+new file mode 100644
+index 0000000..2dc9d8f
+--- /dev/null
++++ b/target/linux/mediatek/dts/mt7981b-cmcc-rax3000m-emmc-mtk.dts
+@@ -0,0 +1,246 @@
++// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
++/*
++ * Copyright (C) 2023 Tianling Shen <cnsztl@immortalwrt.org>
++ */
++
++/dts-v1/;
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/leds/common.h>
++
++#include "mt7981.dtsi"
++
++/ {
++	model = "CMCC RAX3000M eMMC (MTK UBoot)";
++	compatible = "cmcc,rax3000m-emmc", "mediatek,mt7981";
++
++	aliases {
++		led-boot = &red_led;
++		led-failsafe = &red_led;
++		led-running = &green_led;
++		led-upgrade = &green_led;
++		serial0 = &uart0;
++	};
++
++	chosen: chosen {
++		bootargs = "root=PARTLABEL=rootfs rootwait rootfstype=squashfs,f2fs";
++		stdout-path = "serial0:115200n8";
++	};
++
++	memory {
++		reg = <0 0x40000000 0 0x20000000>;
++	};
++
++	gpio-keys {
++		compatible = "gpio-keys";
++
++		button-reset {
++			label = "reset";
++			linux,code = <KEY_RESTART>;
++			gpios = <&pio 1 GPIO_ACTIVE_LOW>;
++		};
++
++		button-mesh {
++			label = "mesh";
++			linux,code = <BTN_9>;
++			linux,input-type = <EV_SW>;
++			gpios = <&pio 0 GPIO_ACTIVE_LOW>;
++		};
++	};
++
++	gpio-leds {
++		compatible = "gpio-leds";
++
++		green_led: led-0 {
++			function = LED_FUNCTION_STATUS;
++			color = <LED_COLOR_ID_GREEN>;
++			gpios = <&pio 9 GPIO_ACTIVE_LOW>;
++		};
++
++		led-1 {
++			function = LED_FUNCTION_STATUS;
++			color = <LED_COLOR_ID_BLUE>;
++			gpios = <&pio 12 GPIO_ACTIVE_LOW>;
++		};
++
++		red_led: led-2 {
++			function = LED_FUNCTION_STATUS;
++			color = <LED_COLOR_ID_RED>;
++			gpios = <&pio 35 GPIO_ACTIVE_LOW>;
++		};
++	};
++};
++
++&mmc0 {
++	bus-width = <8>;
++	cap-mmc-highspeed;
++	max-frequency = <52000000>;
++	non-removable;
++	pinctrl-names = "default", "state_uhs";
++	pinctrl-0 = <&mmc0_pins_default>;
++	pinctrl-1 = <&mmc0_pins_uhs>;
++	vmmc-supply = <&reg_3p3v>;
++	status = "okay";
++
++	card@0 {
++		compatible = "mmc-card";
++		reg = <0>;
++
++		block {
++			compatible = "block-device";
++
++			partitions {
++				block-partition-factory {
++					partname = "factory";
++
++					nvmem-layout {
++						compatible = "fixed-layout";
++						#address-cells = <1>;
++						#size-cells = <1>;
++
++						eeprom_factory_0: eeprom@0 {
++							reg = <0x0 0x1000>;
++						};
++
++						macaddr_factory_a: macaddr@a {
++							compatible = "mac-base";
++							reg = <0xa 0x6>;
++							#nvmem-cell-cells = <1>;
++						};
++
++						macaddr_factory_24: macaddr@24 {
++							compatible = "mac-base";
++							reg = <0x24 0x6>;
++							#nvmem-cell-cells = <1>;
++						};
++
++						macaddr_factory_2a: macaddr@2a {
++                                                        compatible = "mac-base";
++                                                        reg = <0x2a 0x6>;
++                                                        #nvmem-cell-cells = <1>;
++                                                };
++					};
++				};
++			};
++		};
++	};
++};
++
++&eth {
++	status = "okay";
++
++	gmac0: mac@0 {
++		compatible = "mediatek,eth-mac";
++		reg = <0>;
++		phy-mode = "2500base-x";
++		
++		nvmem-cells = <&macaddr_factory_24 0>;
++                nvmem-cell-names = "mac-address";
++		fixed-link {
++			speed = <2500>;
++			full-duplex;
++			pause;
++		};
++	};
++
++	gmac1: mac@1 {
++		compatible = "mediatek,eth-mac";
++		reg = <1>;
++		phy-mode = "gmii";
++		phy-handle = <&int_gbe_phy>;
++
++		nvmem-cells = <&macaddr_factory_2a 0>;
++                nvmem-cell-names = "mac-address";
++	};
++};
++
++&mdio_bus {
++	switch: switch@1f {
++		compatible = "mediatek,mt7531";
++		reg = <31>;
++		reset-gpios = <&pio 39 GPIO_ACTIVE_HIGH>;
++		interrupt-controller;
++		#interrupt-cells = <1>;
++		interrupt-parent = <&pio>;
++		interrupts = <38 IRQ_TYPE_LEVEL_HIGH>;
++	};
++};
++
++&switch {
++	ports {
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		port@0 {
++			reg = <0>;
++			label = "lan3";
++		};
++
++		port@1 {
++			reg = <1>;
++			label = "lan2";
++		};
++
++		port@2 {
++			reg = <2>;
++			label = "lan1";
++		};
++
++		port@6 {
++			reg = <6>;
++			ethernet = <&gmac0>;
++			phy-mode = "2500base-x";
++
++			fixed-link {
++				speed = <2500>;
++				full-duplex;
++				pause;
++			};
++		};
++	};
++};
++
++&pio {
++	mmc0_pins_default: mmc0-pins-default {
++		mux {
++			function = "flash";
++			groups = "emmc_45";
++		};
++	};
++
++	mmc0_pins_uhs: mmc0-pins-uhs {
++		mux {
++			function = "flash";
++			groups = "emmc_45";
++		};
++	};
++};
++
++&uart0 {
++	status = "okay";
++};
++
++&usb_phy {
++	status = "okay";
++};
++
++&watchdog {
++	status = "okay";
++};
++
++&wifi {
++	status = "okay";
++
++	nvmem-cells = <&eeprom_factory_0>;
++	nvmem-cell-names = "eeprom";
++
++	band@1 {
++		reg = <1>;
++		nvmem-cells = <&macaddr_factory_a 0>;
++		nvmem-cell-names = "mac-address";
++	};
++};
++
++&xhci {
++	status = "okay";
++};

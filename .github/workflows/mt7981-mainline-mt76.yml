@@ -1,0 +1,140 @@
+name: mt7981-mainline-mt76
+
+env:
+  REPO_URL: https://github.com/immortalwrt/immortalwrt
+  REPO_BRANCH: openwrt-24.10
+  CONFIG_FILE: mt7981-mainline-mt76.config
+  PATCH_FILE: patches/mainline-sysupgrade-tar.patch
+  TZ: Asia/Shanghai
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/mt7981-mainline-mt76.yml'
+      - 'patches/mainline-sysupgrade-tar.patch'
+      - 'mt7981-mainline-mt76.config'
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Free Disk Space (Ubuntu)
+      uses: jlumbroso/free-disk-space@main
+      with:
+        tool-cache: true
+        android: true
+        dotnet: true
+        haskell: true
+        large-packages: true
+        docker-images: true
+        swap-storage: true
+
+    - name: Initialization environment
+      env:
+        DEBIAN_FRONTEND: noninteractive
+      run: |
+        sudo timedatectl set-timezone "$TZ"
+        sudo apt-mark hold grub-efi-amd64-signed
+        sudo apt update -y
+        sudo apt install -y ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential bzip2 ccache clang cmake cpio curl device-tree-compiler ecj fastjar flex gawk gettext gcc-multilib g++-multilib git gnutls-dev gperf haveged help2man intltool lib32gcc-s1 libc6-dev-i386 libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev libreadline-dev libssl-dev libtool libyaml-dev libz-dev lld llvm lrzsz mkisofs msmtp nano ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip python3-ply python3-docutils python3-pyelftools qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
+        sudo mkdir -p /workdir
+        sudo chown $USER:$GROUPS /workdir
+
+    - name: Clone source code and apply patch
+      working-directory: /workdir
+      run: |
+        df -hT $PWD
+        git clone $REPO_URL -b $REPO_BRANCH --single-branch --depth 1 openwrt
+        ln -sf /workdir/openwrt $GITHUB_WORKSPACE/openwrt
+        cd openwrt
+        git apply --check $GITHUB_WORKSPACE/$PATCH_FILE
+        git apply $GITHUB_WORKSPACE/$PATCH_FILE
+        git status --porcelain
+
+    - name: Update and install feeds
+      run: |
+        cd openwrt
+        ./scripts/feeds update -a
+        ./scripts/feeds install -a
+
+    - name: Load custom configuration
+      run: |
+        cp $CONFIG_FILE openwrt/.config
+        cd openwrt
+        make defconfig
+        grep '^CONFIG_TARGET_DEVICE_.*=y' .config
+
+    - name: Download package
+      run: |
+        cd openwrt
+        make download -j8
+        find dl -size -1024c -exec ls -l {} \;
+        find dl -size -1024c -exec rm -f {} \;
+
+    - name: Compile the firmware
+      id: compile
+      run: |
+        cd openwrt
+        echo -e "$(nproc) thread compile"
+        make -j$(nproc) || make -j1 || make -j1 V=s
+        echo "status=success" >> $GITHUB_OUTPUT
+        grep '^CONFIG_TARGET_DEVICE_.*=y' .config | sed -r 's/.*DEVICE_(.*)=y/\1/' | tr '\n' '-' | sed 's/-$//' > DEVICE_NAME
+        [ -s DEVICE_NAME ] && echo "DEVICE_NAME=_$(cat DEVICE_NAME)" >> $GITHUB_ENV
+        echo "FILE_DATE=_$(date +"%Y%m%d%H%M")" >> $GITHUB_ENV
+
+    - name: Check space usage
+      if: (!cancelled())
+      run: df -hT
+
+    - name: Organize files
+      id: organize
+      if: steps.compile.outputs.status == 'success' && !cancelled()
+      run: |
+        cd openwrt/bin/targets/*/*
+        ls -lh
+        mkdir -p $GITHUB_WORKSPACE/firmware-out
+        cp -v *sysupgrade* $GITHUB_WORKSPACE/firmware-out/ || true
+        cp -v *.manifest $GITHUB_WORKSPACE/firmware-out/ || true
+        cp -v sha256sums $GITHUB_WORKSPACE/firmware-out/ || true
+        cp -v config.buildinfo $GITHUB_WORKSPACE/firmware-out/ || true
+        cd $GITHUB_WORKSPACE/firmware-out
+        sha256sum * > SHA256SUMS.txt
+        ls -lh
+        echo "status=success" >> $GITHUB_OUTPUT
+
+    - name: Upload firmware artifact
+      uses: actions/upload-artifact@v4
+      if: steps.organize.outputs.status == 'success' && !cancelled()
+      with:
+        name: OpenWrt_mainline_mt76${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
+        path: firmware-out/
+
+    - name: Generate release tag
+      id: tag
+      if: steps.organize.outputs.status == 'success' && !cancelled()
+      run: |
+        echo "release_tag=mainline-mt76-$(date +"%Y.%m.%d-%H%M")" >> $GITHUB_OUTPUT
+        cat > release.txt <<'EOF'
+        主线 ImmortalWrt 24.10（开源 mt76）双设备固件，sysupgrade-tar 格式。
+
+        - qihoo_360t7：适配 hanwckf U-Boot 108M 大分区，刷机不保留配置，刷后把 wan 并入 br-lan 验证四口。
+        - cmcc_rax3000m-emmc-mtk：适配天灵单分区布局，必须先完成 GPT/BL2/FIP 分区转换，不能直接刷到双分区系统。
+        EOF
+        echo "status=success" >> $GITHUB_OUTPUT
+
+    - name: Upload firmware to release
+      uses: softprops/action-gh-release@v1
+      if: steps.tag.outputs.status == 'success' && !cancelled()
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        tag_name: ${{ steps.tag.outputs.release_tag }}
+        body_path: release.txt
+        files: firmware-out/*
