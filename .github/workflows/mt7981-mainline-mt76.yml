@@ -16,6 +16,10 @@ on:
       - 'patches/mainline-sysupgrade-tar.patch'
       - 'mt7981-mainline-mt76.config'
 
+concurrency:
+  group: mt7981-mainline-mt76
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-22.04
@@ -57,6 +61,19 @@ jobs:
         git apply --check $GITHUB_WORKSPACE/$PATCH_FILE
         git apply $GITHUB_WORKSPACE/$PATCH_FILE
         git status --porcelain
+
+    - name: Add custom packages (Vantage, wrtbwmon, Lucky)
+      run: |
+        cd openwrt
+        git clone --depth 1 https://github.com/anothaDev/luci-theme-vantage /tmp/vantage
+        cp -r /tmp/vantage/luci-theme-vantage package/
+        cp -r /tmp/vantage/luci-app-vantage package/
+        git clone --depth 1 https://github.com/brvphoenix/wrtbwmon package/wrtbwmon
+        git clone --depth 1 https://github.com/brvphoenix/luci-app-wrtbwmon package/luci-app-wrtbwmon
+        git clone --depth 1 https://github.com/gdy666/luci-app-lucky /tmp/lucky
+        cp -r /tmp/lucky/lucky package/ || true
+        cp -r /tmp/lucky/luci-app-lucky package/ || true
+        ls package/ | grep -E 'vantage|wrtbwmon|lucky'
 
     - name: Update and install feeds
       run: |
