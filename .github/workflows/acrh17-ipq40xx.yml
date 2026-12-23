@@ -1,0 +1,172 @@
+name: acrh17-ipq40xx
+
+env:
+  REPO_URL: https://github.com/immortalwrt/immortalwrt
+  REPO_BRANCH: openwrt-24.10
+  CONFIG_FILE: acrh17-ipq40xx.config
+  TZ: Asia/Shanghai
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/acrh17-ipq40xx.yml'
+      - 'acrh17-ipq40xx.config'
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [asus_rt-ac42u]
+    permissions:
+      contents: write
+    concurrency:
+      group: acrh17-ipq40xx-${{ matrix.device }}
+      cancel-in-progress: true
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Free Disk Space (Ubuntu)
+      uses: jlumbroso/free-disk-space@main
+      with:
+        tool-cache: true
+        android: true
+        dotnet: true
+        haskell: true
+        large-packages: true
+        docker-images: true
+        swap-storage: true
+
+    - name: Initialization environment
+      env:
+        DEBIAN_FRONTEND: noninteractive
+      run: |
+        sudo timedatectl set-timezone "$TZ"
+        sudo apt-mark hold grub-efi-amd64-signed
+        sudo apt update -y
+        sudo apt install -y ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential bzip2 ccache clang cmake cpio curl device-tree-compiler ecj fastjar flex gawk gettext gcc-multilib g++-multilib git gnutls-dev gperf haveged help2man intltool lib32gcc-s1 libc6-dev-i386 libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev libreadline-dev libssl-dev libtool libyaml-dev libz-dev lld llvm lrzsz mkisofs msmtp nano ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip python3-ply python3-docutils python3-pyelftools qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
+        sudo mkdir -p /workdir
+        sudo chown $USER:$GROUPS /workdir
+
+    - name: Clone source code
+      working-directory: /workdir
+      run: |
+        df -hT $PWD
+        git clone $REPO_URL -b $REPO_BRANCH --single-branch --depth 1 openwrt
+        ln -sf /workdir/openwrt $GITHUB_WORKSPACE/openwrt
+        cd openwrt
+
+    - name: Add custom packages (Vantage, wrtbwmon)
+      run: |
+        cd openwrt
+        git clone --depth 1 https://github.com/anothaDev/luci-theme-vantage /tmp/vantage
+        cp -r /tmp/vantage/luci-theme-vantage package/
+        cp -r /tmp/vantage/luci-app-vantage package/
+        git clone --depth 1 https://github.com/brvphoenix/wrtbwmon package/wrtbwmon
+        git clone --depth 1 https://github.com/brvphoenix/luci-app-wrtbwmon package/luci-app-wrtbwmon
+        ls package/ | grep -E 'vantage|wrtbwmon'
+
+    - name: Update and install feeds
+      run: |
+        cd openwrt
+        ./scripts/feeds update -a
+        ./scripts/feeds install -a
+
+    - name: Load custom configuration
+      run: |
+        cp $CONFIG_FILE openwrt/.config
+        cd openwrt
+        make defconfig
+        grep -E '^CONFIG_TARGET_(ipq40xx|.*DEVICE_asus_rt-ac42u)=y' .config
+        grep -E '^CONFIG_PACKAGE_(luci-app-homeproxy|sing-box|zerotier|mosdns|luci-theme-vantage|luci-app-samba4)=y' .config
+
+    - name: Download package
+      run: |
+        cd openwrt
+        make download -j8
+        find dl -size -1024c -exec ls -l {} \;
+        find dl -size -1024c -exec rm -f {} \;
+
+    - name: Compile the firmware
+      id: compile
+      run: |
+        cd openwrt
+        echo -e "$(nproc) thread compile"
+        make -j$(nproc) V=s 2>&1 | tee /tmp/build.log; test ${PIPESTATUS[0]} -eq 0
+        echo "status=success" >> $GITHUB_OUTPUT
+        grep '^CONFIG_TARGET_DEVICE_.*=y' .config | sed -r 's/.*DEVICE_(.*)=y/\1/' | tr '\n' '-' | sed 's/-$//' > DEVICE_NAME
+        [ -s DEVICE_NAME ] && echo "DEVICE_NAME=_$(cat DEVICE_NAME)" >> $GITHUB_ENV
+        echo "FILE_DATE=_$(date +"%Y%m%d%H%M")" >> $GITHUB_ENV
+
+    - name: Upload build log on failure
+      uses: actions/upload-artifact@v4
+      if: failure()
+      with:
+        name: build-log-${{ matrix.device }}
+        path: /tmp/build.log
+
+    - name: Publish error tail as annotation and release asset
+      if: failure()
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        tail -c 60000 /tmp/build.log > /tmp/error-tail.txt || true
+        grep -i -B2 -A2 "error" /tmp/error-tail.txt | tail -60 | while IFS= read -r line; do echo "::error::$line"; done
+        tail -30 /tmp/build.log | while IFS= read -r line; do echo "::error::$line"; done
+        gh release create "build-log-${{ matrix.device }}-${{ github.run_number }}" /tmp/error-tail.txt --title "Build log ${{ matrix.device }} run ${{ github.run_number }}" --notes "Compile failure log tail" --repo ${{ github.repository }} || gh release upload "build-log-${{ matrix.device }}-${{ github.run_number }}" /tmp/error-tail.txt --clobber --repo ${{ github.repository }} || true
+
+    - name: Check space usage
+      if: (!cancelled())
+      run: df -hT
+
+    - name: Organize files
+      id: organize
+      if: steps.compile.outputs.status == 'success' && !cancelled()
+      run: |
+        cd openwrt/bin/targets/*/*
+        ls -lh
+        mkdir -p $GITHUB_WORKSPACE/firmware-out
+        cp -v *sysupgrade* $GITHUB_WORKSPACE/firmware-out/ || true
+        cp -v *.manifest $GITHUB_WORKSPACE/firmware-out/ || true
+        cp -v sha256sums $GITHUB_WORKSPACE/firmware-out/ || true
+        cp -v config.buildinfo $GITHUB_WORKSPACE/firmware-out/ || true
+        cd $GITHUB_WORKSPACE/firmware-out
+        sha256sum * > SHA256SUMS.txt
+        ls -lh
+        echo "status=success" >> $GITHUB_OUTPUT
+
+    - name: Upload firmware artifact
+      uses: actions/upload-artifact@v4
+      if: steps.organize.outputs.status == 'success' && !cancelled()
+      with:
+        name: OpenWrt_acrh17_${{ matrix.device }}${{ env.FILE_DATE }}
+        path: firmware-out/
+
+    - name: Generate release tag
+      id: tag
+      if: steps.organize.outputs.status == 'success' && !cancelled()
+      run: |
+        echo "release_tag=acrh17-${{ matrix.device }}-$(date +"%Y.%m.%d-%H%M")" >> $GITHUB_OUTPUT
+        cat > release.txt <<'EOF'
+        ImmortalWrt 24.10 for ASUS RT-ACRH17 (asus_rt-ac42u, ipq40xx/generic).
+
+        - OpBoot device: flash sysupgrade.bin via LuCI without keeping config, or via OpBoot recovery page.
+        - Plugins: HomeProxy+sing-box, ZeroTier, MosDNS, Vantage+Argon, DDNS, ttyd, vlmcsd, banip, EQoS, watchcat, autoreboot, wrtbwmon, UPnP, Samba4, LuCI Chinese.
+        - Default IP 192.168.1.1, root no password.
+        EOF
+        echo "status=success" >> $GITHUB_OUTPUT
+
+    - name: Upload firmware to release
+      uses: softprops/action-gh-release@v1
+      if: steps.tag.outputs.status == 'success' && !cancelled()
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        tag_name: ${{ steps.tag.outputs.release_tag }}
+        body_path: release.txt
+        files: firmware-out/*
