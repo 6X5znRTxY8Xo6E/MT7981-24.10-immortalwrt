@@ -122,6 +122,16 @@ jobs:
         name: build-log-${{ matrix.device }}
         path: /tmp/build.log
 
+    - name: Publish error tail as annotation and release asset
+      if: failure()
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        tail -c 60000 /tmp/build.log > /tmp/error-tail.txt || true
+        grep -i -B2 -A2 "error" /tmp/error-tail.txt | tail -60 | while IFS= read -r line; do echo "::error::$line"; done
+        tail -30 /tmp/build.log | while IFS= read -r line; do echo "::error::$line"; done
+        gh release create "build-log-${{ matrix.device }}-${{ github.run_number }}" /tmp/error-tail.txt --title "Build log ${{ matrix.device }} run ${{ github.run_number }}" --notes "Compile failure log tail" --repo ${{ github.repository }} || gh release upload "build-log-${{ matrix.device }}-${{ github.run_number }}" /tmp/error-tail.txt --clobber --repo ${{ github.repository }} || true
+
     - name: Check space usage
       if: (!cancelled())
       run: df -hT
