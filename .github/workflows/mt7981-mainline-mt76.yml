@@ -16,10 +16,6 @@ on:
       - 'patches/mainline-sysupgrade-tar.patch'
       - 'mt7981-mainline-mt76.config'
 
-concurrency:
-  group: mt7981-mainline-mt76
-  cancel-in-progress: true
-
 jobs:
   build:
     runs-on: ubuntu-22.04
@@ -30,6 +26,9 @@ jobs:
         device: [qihoo_360t7, cmcc_rax3000m-emmc-mtk]
     permissions:
       contents: write
+    concurrency:
+      group: mt7981-mainline-mt76-${{ matrix.device }}
+      cancel-in-progress: true
     steps:
     - name: Checkout
       uses: actions/checkout@v4
