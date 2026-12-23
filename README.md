@@ -116,10 +116,10 @@ sync; reboot
 1. LuCI → 系统 → 备份与升级 → 刷写固件，选主线 sysupgrade 包，**取消勾选保留配置**。237 闭源固件包留在电脑上，刷坏可进 hanwckf U-Boot 网页回滚。
 2. 刷后默认路由模式 192.168.1.1。改桥接 AP：
    ```sh
-   uci set network.lan.ipaddr='192.168.123.119'   # 按自己网段改
+   uci set network.lan.ipaddr='192.168.1.2'   # 按自己网段改
    uci set network.lan.netmask='255.255.255.0'
-   uci set network.lan.gateway='192.168.123.1'
-   uci set network.lan.dns='192.168.123.1'
+   uci set network.lan.gateway='192.168.1.1'
+   uci set network.lan.dns='192.168.1.1'
    uci set dhcp.lan.ignore='1'
    uci del network.wan
    uci del network.wan6
