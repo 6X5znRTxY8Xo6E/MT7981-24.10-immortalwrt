@@ -157,3 +157,23 @@ sync; reboot
 - **matrix 并发互取消**：concurrency group 必须带 matrix 维度（如 `group: build-${{ matrix.device }}`），否则两个设备的 job 会互相取消。
 - **修复合并一个 commit 再 push**：分开 push 会触发多轮重复编译，还会因各 run 用自己 commit 的并发规则导致取消逻辑混乱。
 - 失败时把编译日志尾部通过 annotation / Release 资产公开，免得下载 artifact 还要登录。
+
+### 桥接 AP 踩坑：bridger 与同 SSID 漫游（实测 2026-12-23）
+
+**症状**：360T7 做桥接 AP，与主路由同 SSID。手机在 T7 WiFi 下访问 T7 有线口上的 NAS 正常；漫游回主路由 WiFi 后，NAS 的 OMV/OpenList/SMB 全部打不开，但两个路由器管理页都能开，NAS 本身、主路由 ping NAS 都正常。
+
+**定位过程**：主路由抓包看到手机反复广播 ARP 问 NAS 的 MAC、无回复；T7 抓包看到 NAS 实际回复了 ARP，但回复到不了主路由。查 T7 的 tc 规则发现 bridger 残留 flower 规则：把发往手机 MAC 的流量重定向（mirred egress）到 T7 的 WiFi 口 `phy1-ap0`——手机漫游走后规则没更新，回复被送回旧位置。
+
+**根因**：24.10 分支自带 bridger 为 2024.04.22 旧版，桥接加速规则在设备漫游后不失效。修复在上游主线，25.12 回移植尚在进行，且需要内核配套补丁，24.10 的 6.6 内核不具备。
+
+**解法**：桥接 AP 不需要 bridger，停用禁用即可（无 LuCI 页面，在系统→启动项里，或命令行）：
+```sh
+/etc/init.d/bridger stop
+/etc/init.d/bridger disable
+tc filter del dev eth0 ingress   # 清残留规则
+reboot                            # 清硬件 PPE 残留状态，只清规则不够
+```
+
+**验证结论**：硬件流量卸载（防火墙→通用设置）单独开启无此问题，可保留；软件流量卸载亦可保留。只关 bridger。等固件升 25.12 后再评估新版 bridger。
+
+**附带记录**：改桥接 AP 时若临时把 wan 区域 input 改为 ACCEPT 以便 SSH，事后记得改回 REJECT（wan 接口删除后该区域不绑接口、不生效，但恢复默认更干净）。上行线插 WAN 口或任意 LAN 口等价，四口同桥。
