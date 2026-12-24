@@ -2,6 +2,8 @@
 
 基于 GitHub Actions 云编译的路由器固件（MT7981 两台 + ipq40xx 的华硕 RT-ACRH17）。固件下载：[Releases](https://github.com/6X5znRTxY8Xo6E/MT7981-24.10-immortalwrt/releases)
 
+> 致谢：本仓库 fork 自 [sonytxl/MT7981-24.10-immortalwrt](https://github.com/sonytxl/MT7981-24.10-immortalwrt)，其基于 [P3TERX/Actions-OpenWrt](https://github.com/P3TERX/Actions-OpenWrt) 云编译模板。原闭源驱动编译线与小米 R3G 编译线已移除，现仅保留 360T7 / RAX3000M 主线版与 ACRH17 三条自用编译线，workflow 与配置均为自建。
+
 > ⚠️ **刷机前必读，刷错变砖**
 >
 > 本仓库有三条固件线，**机型与分区布局不同，不可混刷**：
@@ -29,7 +31,7 @@
 ## 华硕 RT-ACRH17 版（acrh17-ipq40xx）
 
 - 源码：[ImmortalWrt openwrt-24.10](https://github.com/immortalwrt/immortalwrt)，ipq40xx/generic，设备配置 `asus_rt-ac42u`（ACRH17 国行与 AC42U 海外版同板，上游无单独 acrh17 配置）
-- 插件：HomeProxy + sing-box、ZeroTier、MosDNS、banip、vlmcsd、UPnP、DDNS、ttyd、EQoS、watchcat、wrtbwmon、Samba4、Vantage/Argon 主题、LuCI 中文；无 Tailscale（256MB RAM）、无 OpenClash、无 SmartDNS
+- 插件：HomeProxy + sing-box、ZeroTier、Tailscale（2026-12-24 版起编入，1.80.3；256MB RAM 下避免与 HomeProxy/ZeroTier 三者同时满载）、MosDNS、banip、vlmcsd、UPnP、DDNS、ttyd、EQoS、watchcat、wrtbwmon、Samba4、Vantage/Argon 主题、LuCI 中文；无 OpenClash、无 SmartDNS
 - 默认地址：192.168.1.1，root 无密码（首次登录立即设置）
 - 从旧 LEDE 刷入需清配置 + SSH 强制刷，完整步骤与救砖方法见文末实测记录
 
@@ -42,7 +44,6 @@
 
 - 跨版本更新不要保存设置，更新后按住 reset 键 8 秒复位一次
 - 刷完新固件先清理浏览器缓存，再访问路由器设置
-- 本仓库 fork 自 [sonytxl/MT7981-24.10-immortalwrt](https://github.com/sonytxl/MT7981-24.10-immortalwrt)（其基于 [P3TERX/Actions-OpenWrt](https://github.com/P3TERX/Actions-OpenWrt) 云编译模板）；原闭源驱动编译线与小米 R3G 编译线已移除，现仅保留 360T7 / RAX3000M 主线版与 ACRH17 三条自用编译线
 
 ## 实测记录（2026-12-23 至 12-24，三台均已刷机成功）
 
@@ -199,12 +200,13 @@ reboot                            # 清硬件 PPE 残留状态，只清规则不
 
 **固件信息**
 
-| 文件 | 大小 | sha256 |
-|---|---|---|
-| `immortalwrt-ipq40xx-generic-asus_rt-ac42u-squashfs-sysupgrade.bin` | 35.5MiB | `8316dc9daeca3a75aa2eab6a93afb950730145a416fd1310d6160fabc34e4e42` |
+| 版本 | 文件 | 大小 | sha256 |
+|---|---|---|---|
+| 2026-12-23 首刷版（无 Tailscale，已实测刷机） | `immortalwrt-ipq40xx-generic-asus_rt-ac42u-squashfs-sysupgrade.bin` | 35.5MiB | `8316dc9daeca3a75aa2eab6a93afb950730145a416fd1310d6160fabc34e4e42` |
+| 2026-12-24 Tailscale 版（release `acrh17-asus_rt-ac42u-2026.12.24-1852`，已编译核对、待刷机验证） | 同上 | 41.7MiB | `88bcc726ac6fed8854a014e7ddbe7055a118067be562a3e391a1cd985437fa66` |
 
 - ImmortalWrt 24.10，内核 6.6.159；overlay 共 37MB、可用约 35MB（UBI 里 linux/linux2/jffs2 保留卷占空间，比预估少，别塞大文件）
-- 插件：HomeProxy + sing-box 1.12.25、ZeroTier 1.14.1、MosDNS 5.3.3（无 LuCI）、banip、vlmcsd、UPnP、DDNS、ttyd、EQoS、watchcat、wrtbwmon、Samba4、Vantage/Argon 主题、LuCI 中文。无 Tailscale（256MB RAM 不够）、无 OpenClash、无 SmartDNS
+- 插件：HomeProxy + sing-box 1.12.25、ZeroTier 1.14.1、MosDNS 5.3.3（无 LuCI）、banip、vlmcsd、UPnP、DDNS、ttyd、EQoS、watchcat、wrtbwmon、Samba4、Vantage/Argon 主题、LuCI 中文。无 OpenClash、无 SmartDNS。2026-12-24 版起另编入 Tailscale 1.80.3（固件 +6.1MiB，overlay 预计缩至约 31MB 总量，未实测）：从首刷版同线路升级可保留配置刷（board 名已统一为 ac42u）；刷后 tailscaled 会自启但未登录，尽快 `tailscale up` 登录或停用服务，登录后把 `/etc/tailscale/` 追加进 `/etc/sysupgrade.conf` 以免升级丢登录状态；256MB RAM 下不要 HomeProxy + ZeroTier + Tailscale 三者同时满载
 - ⚠️ Samba4 / HomeProxy / MosDNS / UPnP 在本固件里**默认启用但未配置**，不用就手动停用禁用，别裸奔
 
 **从旧 LEDE（board 名 `asus,rt-acrh17`）刷入的坑**
