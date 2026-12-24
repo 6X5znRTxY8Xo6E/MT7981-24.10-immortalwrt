@@ -42,7 +42,7 @@
 
 - 跨版本更新不要保存设置，更新后按住 reset 键 8 秒复位一次
 - 刷完新固件先清理浏览器缓存，再访问路由器设置
-- 本仓库基于 [P3TERX/Actions-OpenWrt](https://github.com/P3TERX/Actions-OpenWrt) 云编译模板
+- 本仓库 fork 自 [sonytxl/MT7981-24.10-immortalwrt](https://github.com/sonytxl/MT7981-24.10-immortalwrt)（其基于 [P3TERX/Actions-OpenWrt](https://github.com/P3TERX/Actions-OpenWrt) 云编译模板）；原闭源驱动编译线与小米 R3G 编译线已移除，现仅保留 360T7 / RAX3000M 主线版与 ACRH17 三条自用编译线
 
 ## 实测记录（2026-12-23 至 12-24，三台均已刷机成功）
 
