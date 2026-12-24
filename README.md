@@ -47,15 +47,19 @@
 
 ## 实测记录（2026-12-23 至 12-24，三台均已刷机成功）
 
-### 主线版固件信息
+360T7 与 RAX3000M 的刷机步骤见下文；华硕 RT-ACRH17 的完整刷机记录见文末《华硕 RT-ACRH17 刷机记录（实测 2026-12-24）》一节。
+
+### 固件信息（三台）
 
 | 机型 | 文件 | 大小 | sha256 |
 |---|---|---|---|
 | 360T7 | `immortalwrt-mediatek-filogic-qihoo_360t7-squashfs-sysupgrade.bin` | 39.7MB | `1fe20e87e3dc010111f373048945da1a7ef489fadeb2b4195b713a1fc361dc53` |
 | RAX3000M eMMC | `immortalwrt-mediatek-filogic-cmcc_rax3000m-emmc-mtk-squashfs-sysupgrade.bin` | 71.1MB | `1fd32928aedbbc9f986e55ee373a88b31996498625dd6e60245d18ff23bd620c` |
+| 华硕 RT-ACRH17（ac42u，2026-12-24 首刷版） | `immortalwrt-ipq40xx-generic-asus_rt-ac42u-squashfs-sysupgrade.bin` | 35.5MiB | `8316dc9daeca3a75aa2eab6a93afb950730145a416fd1310d6160fabc34e4e42` |
+| 华硕 RT-ACRH17（ac42u，2026-12-24 Tailscale 版，待刷机验证） | 同上 | 41.7MiB | `88bcc726ac6fed8854a014e7ddbe7055a118067be562a3e391a1cd985437fa66` |
 
 - 默认地址：192.168.1.1，root 无密码（首次登录立即设置）
-- overlay 可用空间：T7 约 52MB；RAX3000M 共 531MB、可用 472MB
+- overlay 可用空间：T7 约 52MB；RAX3000M 共 531MB、可用 472MB；ACRH17 首刷版共 37MB、可用约 35MB（Tailscale 版预计约 31MB 总量，未实测）
 - T7 与 RAX3000M 共有插件：HomeProxy + sing-box 1.12.25、ZeroTier 1.14.1、Tailscale 1.80.3（无 LuCI 界面，`tailscale up` 登录）、MosDNS 5.3.3（无 LuCI 界面）、banip、vlmcsd、UPnP、DDNS、ttyd、autoreboot、wrtbwmon、EQoS、watchcat、Vantage + Argon 主题、LuCI 中文
 - RAX3000M 独有：OpenClash、Lucky、Samba4、DiskMan、USB 存储驱动
 - T7 无 OpenClash（空间考虑）；三台均无 SmartDNS（与 MosDNS 功能重复）
