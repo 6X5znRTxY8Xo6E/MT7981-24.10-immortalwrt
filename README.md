@@ -4,12 +4,14 @@
 
 > ⚠️ **刷机前必读，刷错变砖**
 >
-> 本仓库有两条固件线，**分区布局不同，不可混刷**：
+> 本仓库有三条固件线，**机型与分区布局不同，不可混刷**：
 >
 > | 固件线 | 源码/驱动 | 适用机型与分区 |
 > |---|---|---|
-> | `mt7981-24.10-6.6` | padavanonly 237 闭源 mtwifi 驱动 | 360T7（hanwckf U-Boot 108M 大分区）、RAX3000M eMMC（天灵单分区） |
 > | `mt7981-mainline-mt76` | ImmortalWrt 24.10 主线，开源 mt76 驱动 + 分区补丁 | 360T7（hanwckf U-Boot 108M 大分区，sysupgrade-tar）；RAX3000M eMMC（**仅天灵单分区布局**，fip 4M/rootfs 600M） |
+> | `acrh17-ipq40xx` | ImmortalWrt 24.10 主线，ipq40xx/generic | 华硕 RT-ACRH17（上游设备名 `asus_rt-ac42u`，OpBoot 不动，详见文末实测记录） |
+>
+> 原 padavanonly 237 闭源版（`mt7981-24.10-6.6`）release 已于 2026-12-24 删除，本仓库不再提供闭源固件下载；文末 237 踩坑记录保留作历史参考。
 >
 > - **RAX3000M 原厂双分区、NAND 版、lgs2007m 分区方案均不可直接刷**，必须先按天灵方案转换分区（GPT/BL2/FIP 成套），否则变砖。
 > - **360T7 官方主线 FIT 布局固件不可刷入本仓库固件的分区**，反之亦然；本仓库主线版已打补丁适配 hanwckf U-Boot，不要换主线 U-Boot。
@@ -24,11 +26,12 @@
 - RAX3000M 另含：OpenClash、Lucky、Samba4、DiskMan、USB 存储驱动
 - 固件不含任何个人配置，刷后自行设置
 
-## 闭源版（mt7981-24.10-6.6）
+## 华硕 RT-ACRH17 版（acrh17-ipq40xx）
 
-- 源码：[padavanonly/immortalwrt-mt798x-24.10](https://github.com/padavanonly/immortalwrt-mt798x-24.10)（237 闭源 mtwifi 驱动）
-- 插件：PassWall、HomeProxy、SSR Plus+、WireGuard、ZeroTier 等
-- 默认地址：192.168.61.1，密码：无，直接回车
+- 源码：[ImmortalWrt openwrt-24.10](https://github.com/immortalwrt/immortalwrt)，ipq40xx/generic，设备配置 `asus_rt-ac42u`（ACRH17 国行与 AC42U 海外版同板，上游无单独 acrh17 配置）
+- 插件：HomeProxy + sing-box、ZeroTier、MosDNS、banip、vlmcsd、UPnP、DDNS、ttyd、EQoS、watchcat、wrtbwmon、Samba4、Vantage/Argon 主题、LuCI 中文；无 Tailscale（256MB RAM）、无 OpenClash、无 SmartDNS
+- 默认地址：192.168.1.1，root 无密码（首次登录立即设置）
+- 从旧 LEDE 刷入需清配置 + SSH 强制刷，完整步骤与救砖方法见文末实测记录
 
 ## U-Boot
 
@@ -41,7 +44,7 @@
 - 刷完新固件先清理浏览器缓存，再访问路由器设置
 - 本仓库基于 [P3TERX/Actions-OpenWrt](https://github.com/P3TERX/Actions-OpenWrt) 云编译模板
 
-## 实测记录（2026-12-23，两台均已刷机成功）
+## 实测记录（2026-12-23 至 12-24，三台均已刷机成功）
 
 ### 主线版固件信息
 
@@ -52,9 +55,9 @@
 
 - 默认地址：192.168.1.1，root 无密码（首次登录立即设置）
 - overlay 可用空间：T7 约 52MB；RAX3000M 共 531MB、可用 472MB
-- 两台共有插件：HomeProxy + sing-box 1.12.25、ZeroTier 1.14.1、Tailscale 1.80.3（无 LuCI 界面，`tailscale up` 登录）、MosDNS 5.3.3（无 LuCI 界面）、banip、vlmcsd、UPnP、DDNS、ttyd、autoreboot、wrtbwmon、EQoS、watchcat、Vantage + Argon 主题、LuCI 中文
+- T7 与 RAX3000M 共有插件：HomeProxy + sing-box 1.12.25、ZeroTier 1.14.1、Tailscale 1.80.3（无 LuCI 界面，`tailscale up` 登录）、MosDNS 5.3.3（无 LuCI 界面）、banip、vlmcsd、UPnP、DDNS、ttyd、autoreboot、wrtbwmon、EQoS、watchcat、Vantage + Argon 主题、LuCI 中文
 - RAX3000M 独有：OpenClash、Lucky、Samba4、DiskMan、USB 存储驱动
-- T7 无 OpenClash（空间考虑）；两台均无 SmartDNS（与 MosDNS 功能重复）
+- T7 无 OpenClash（空间考虑）；三台均无 SmartDNS（与 MosDNS 功能重复）
 - 版本说明：Tailscale / ZeroTier / sing-box 为 ImmortalWrt 24.10 软件源版本，非官方最新版；协议支持齐全，向下兼容。追新可刷后手动替换二进制，或重新云编译。
 
 ### RAX3000M 双分区 → 天灵单分区完整步骤（实测）
@@ -113,7 +116,7 @@ sync; reboot
 
 ### 360T7 刷机步骤（实测）
 
-1. LuCI → 系统 → 备份与升级 → 刷写固件，选主线 sysupgrade 包，**取消勾选保留配置**。237 闭源固件包留在电脑上，刷坏可进 hanwckf U-Boot 网页回滚。
+1. LuCI → 系统 → 备份与升级 → 刷写固件，选主线 sysupgrade 包，**取消勾选保留配置**。回滚用的旧固件包请自行留存（本仓库 237 闭源 release 已删除，不再提供下载），刷坏可进 hanwckf U-Boot 网页回滚。
 2. 刷后默认路由模式 192.168.1.1。改桥接 AP：
    ```sh
    uci set network.lan.ipaddr='192.168.1.2'   # 按自己网段改
@@ -178,7 +181,7 @@ reboot                            # 清硬件 PPE 残留状态，只清规则不
 
 **附带记录**：改桥接 AP 时若临时把 wan 区域 input 改为 ACCEPT 以便 SSH，事后记得改回 REJECT（wan 接口删除后该区域不绑接口、不生效，但恢复默认更干净）。上行线插 WAN 口或任意 LAN 口等价，四口同桥。
 
-### 237 闭源固件做桥接 AP 的坑（实测 2026-12）
+### 237 闭源固件做桥接 AP 的坑（历史记录，release 已删除）
 
 237（padavanonly mtwifi 闭源驱动）固件下，360T7 做桥接 AP 有个先天限制：**WAN 口没法当 LAN 用**，只有 3 个 LAN 口可用。原因：237 把 wan 定义在 eth1、lan1-3 定义在 eth0，双 GMAC 软件划分；主线 mt76 则是单 GMAC + MT7531 交换机（DSA），四口同桥。
 
@@ -188,7 +191,7 @@ reboot                            # 清硬件 PPE 残留状态，只清规则不
 - 给 wan 口设与 lan 相同 MAC：四个口全死。**永远不要复制 MAC**。
 - 切换 ethtool offload 开关：转发楔死，路由器内预设的回滚定时任务也救不回来，只能断电重启。**网络实验别指望机内回滚定时器，事先想好断电恢复路径。**
 
-结论：要在 237 下用满四口无解；需要 WAN 口当 LAN（比如 NAS、播放器都要有线口），就刷主线 mt76 固件。237 包留作回滚即可。
+结论：要在 237 下用满四口无解；需要 WAN 口当 LAN（比如 NAS、播放器都要有线口），就刷主线 mt76 固件。本仓库 237 release 已删除，本地留有旧包的仅建议作回滚，新装直接用主线版。
 
 ### 华硕 RT-ACRH17 刷机记录（实测 2026-12-24）
 
