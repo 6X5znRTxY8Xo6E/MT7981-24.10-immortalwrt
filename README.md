@@ -1,6 +1,6 @@
-# MT7981 云编译固件（360T7 / CMCC RAX3000M）
+# 云编译固件（360T7 / CMCC RAX3000M / 华硕 RT-ACRH17）
 
-基于 GitHub Actions 云编译的 MT7981 路由器固件。固件下载：[Releases](https://github.com/6X5znRTxY8Xo6E/MT7981-24.10-immortalwrt/releases)
+基于 GitHub Actions 云编译的路由器固件（MT7981 两台 + ipq40xx 的华硕 RT-ACRH17）。固件下载：[Releases](https://github.com/6X5znRTxY8Xo6E/MT7981-24.10-immortalwrt/releases)
 
 > ⚠️ **刷机前必读，刷错变砖**
 >
@@ -189,3 +189,40 @@ reboot                            # 清硬件 PPE 残留状态，只清规则不
 - 切换 ethtool offload 开关：转发楔死，路由器内预设的回滚定时任务也救不回来，只能断电重启。**网络实验别指望机内回滚定时器，事先想好断电恢复路径。**
 
 结论：要在 237 下用满四口无解；需要 WAN 口当 LAN（比如 NAS、播放器都要有线口），就刷主线 mt76 固件。237 包留作回滚即可。
+
+### 华硕 RT-ACRH17 刷机记录（实测 2026-12-24）
+
+**机型说明**：RT-ACRH17 是国行型号名，海外版叫 RT-AC42U，同一块板子（IPQ4019、256MB RAM、128MB NAND）。OpenWrt/ImmortalWrt 上游只有 `asus_rt-ac42u` 设备配置，没有单独的 acrh17 可选；本仓库 workflow `acrh17-ipq40xx` 选的就是 ac42u 配置。刷完 LuCI 型号显示 `ASUS RT-AC42U`、board 名 `asus,rt-ac42u`，属正常。**以后升级认准 ac42u 命名的固件**，board 名统一后 LuCI 可直接刷；反之刷回 acrh17 命名的旧分支固件会再次被名字拦截。
+
+**固件信息**
+
+| 文件 | 大小 | sha256 |
+|---|---|---|
+| `immortalwrt-ipq40xx-generic-asus_rt-ac42u-squashfs-sysupgrade.bin` | 35.5MiB | `8316dc9daeca3a75aa2eab6a93afb950730145a416fd1310d6160fabc34e4e42` |
+
+- ImmortalWrt 24.10，内核 6.6.159；overlay 共 37MB、可用约 35MB（UBI 里 linux/linux2/jffs2 保留卷占空间，比预估少，别塞大文件）
+- 插件：HomeProxy + sing-box 1.12.25、ZeroTier 1.14.1、MosDNS 5.3.3（无 LuCI）、banip、vlmcsd、UPnP、DDNS、ttyd、EQoS、watchcat、wrtbwmon、Samba4、Vantage/Argon 主题、LuCI 中文。无 Tailscale（256MB RAM 不够）、无 OpenClash、无 SmartDNS
+- ⚠️ Samba4 / HomeProxy / MosDNS / UPnP 在本固件里**默认启用但未配置**，不用就手动停用禁用，别裸奔
+
+**从旧 LEDE（board 名 `asus,rt-acrh17`）刷入的坑**
+
+LuCI 上传会直接拒绝：「不支持所上传的映像文件格式」。两个原因叠加：① 镜像元数据 `supported_devices` 只写了 `asus,rt-ac42u`，与旧固件 board 名对不上；② compat_version 1.1，旧固件 swconfig → 新固件 DSA，**配置不能迁移，必须清配置**（保留配置勾了也没用，勾选状态下更不能刷）。
+
+实测可行的刷法（SSH 强制刷，刷前务必核对）：
+
+1. 备份：`sysupgrade -b` 全配置备份 + **ZeroTier 身份单独备份**（`identity.secret`/`identity.public`/`networks.d/`，配置 tar 不含身份）。记下 WAN 拨号账号密码、WiFi SSID/密码、原 LAN 网段——清配置后全靠手填，WAN 填不上就没网、远程也进不去。
+2. 电脑**有线**接 LAN 口（新固件 WiFi 默认是开放 SSID，首次配置走有线最稳；固件文件本身无线上传也行，但刷完配置必须有线）。scp 传固件到路由器 `/tmp/`，**在路由器上验 sha256** 与上表一致才继续。坑：经 VPN/Tailscale 远程传 37MB 可能慢到超时、文件残缺，局域网直传几秒钟；`-F` 会跳过全部镜像检查，哈希没验对绝不能执行。
+3. 执行 `sysupgrade -n -F /tmp/immortalwrt-ipq40xx-generic-asus_rt-ac42u-squashfs-sysupgrade.bin`（`-n` 清配置，`-F` 跳过 board 名检查）。日志会提示 device not supported + `--force given - will update anyway`，随后断开所有会话，属正常。等 3–5 分钟不要断电。
+4. 刷后默认 192.168.1.1、root 无密码，立即设密码。恢复顺序：先 WAN（PPPoE 填账号密码，确认能上网）→ WiFi（实测 2.4G 信道 6/HT20、5G 信道 149/VHT80、国家 US、功率 30dBm、WPA2 均可拉满）→ **LAN IP 最后改**，改时用「保存并应用」下拉里的 **Apply unchecked（不检查应用）**，否则 LuCI 回滚计时可能把改动撤销；改完页面断开正常，电脑重新获取 IP 后用新地址登录。
+
+**OpBoot 不受影响，救砖通道保留**
+
+sysupgrade 只重写 mtd1 `UBI_DEV` 内的 linux/rootfs/rootfs_data 等卷，**不动 mtd0 Bootloader（OpBoot）**，Factory/Factory2/nvram 卷也不删，无线校准保留。万一新固件起不来：断电 → 按住 WPS 键通电 → 指示灯闪烁 4 次松开 → 电脑静态 IP `192.168.1.2/24` 有线接 LAN → 浏览器 `http://192.168.1.1` 进 OpBoot 页面重新上传固件。不要往 Bootloader 分区刷任何东西。
+
+**ZeroTier 身份恢复（新版包配置格式已变）**
+
+新版 zerotier 包是 `global`/`network` 两段式配置，与旧版 `sample_config` 格式不兼容，旧 `/etc/config/zerotier` 不能直接拷。实测做法：身份文件放持久目录 `/etc/zerotier/`（`/var/lib/zerotier-one` 是 tmpfs，重启即丢），uci 里设 `zerotier.global.config_path='/etc/zerotier'`、`enabled=1`，network 段填网络 ID 并开 `fw_allow_input/fw_allow_forward/fw_allow_masq`。注意初始化脚本会把 identity.secret 内容同步进 uci 配置，**之后所有配置备份都含 ZeroTier 密钥**，按密码文件保管。再把 `/etc/zerotier/` 追加进 `/etc/sysupgrade.conf`，以后 `sysupgrade -b` 备份就自动带上身份。
+
+本机做网关时**不需要** 360T7 那种回程 masquerade：LAN 设备回包走网关本机，路由齐全即可（ZeroTier 托管路由两边 LAN 互指）。T7 需要是因为它是桥接 AP、不是网关，回包会走没有 ZeroTier 路由的主路由。
+
+**重启验证（实测）**：重启约 40 秒系统起来，PPPoE 自动重拨、WiFi 双频自动恢复、ZeroTier 同节点 ID/同 IP 自动上线。刚开机头一分钟 ping 对端局域网可能全丢包，是 ZeroTier 对等路径重新建立的收敛过程，等一分钟自愈，不是故障。
