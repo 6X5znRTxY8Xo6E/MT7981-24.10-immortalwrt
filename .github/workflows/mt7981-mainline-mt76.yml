@@ -167,8 +167,10 @@ jobs:
         cat > release.txt <<'EOF'
         主线 ImmortalWrt 24.10（开源 mt76）双设备固件，sysupgrade-tar 格式。
 
-        - qihoo_360t7：适配 hanwckf U-Boot 108M 大分区，刷机不保留配置，刷后把 wan 并入 br-lan 验证四口。
+        - qihoo_360t7：适配 hanwckf U-Boot 108M 大分区，跨固件线刷机不保留配置，刷后把 wan 并入 br-lan 验证四口。注意 bridger 与同 SSID 漫游的坑，见 README。
         - cmcc_rax3000m-emmc-mtk：适配天灵单分区布局，必须先完成 GPT/BL2/FIP 分区转换，不能直接刷到双分区系统。
+        - 插件：HomeProxy + sing-box、ZeroTier、Tailscale、MosDNS、banip、vlmcsd、UPnP、DDNS、ttyd、定时重启、wrtbwmon、EQoS、watchcat、Vantage/Argon 主题、LuCI 中文；RAX3000M 另含 OpenClash、Lucky、Samba4、DiskMan。无 SmartDNS。
+        - 默认地址 192.168.1.1，root 无密码，首次登录立即设置。固件不含个人配置。
         EOF
         echo "status=success" >> $GITHUB_OUTPUT
 

@@ -153,11 +153,12 @@ jobs:
       run: |
         echo "release_tag=acrh17-${{ matrix.device }}-$(date +"%Y.%m.%d-%H%M")" >> $GITHUB_OUTPUT
         cat > release.txt <<'EOF'
-        ImmortalWrt 24.10 for ASUS RT-ACRH17 (asus_rt-ac42u, ipq40xx/generic).
+        华硕 RT-ACRH17（上游设备名 asus_rt-ac42u，ipq40xx/generic）ImmortalWrt 24.10 主线固件。
 
-        - OpBoot device: flash sysupgrade.bin via LuCI without keeping config, or via OpBoot recovery page.
-        - Plugins: HomeProxy+sing-box, ZeroTier, MosDNS, Vantage+Argon, DDNS, ttyd, vlmcsd, banip, EQoS, watchcat, autoreboot, wrtbwmon, UPnP, Samba4, LuCI Chinese.
-        - Default IP 192.168.1.1, root no password.
+        - 插件：HomeProxy + sing-box、ZeroTier、Tailscale、MosDNS、Vantage/Argon 主题、DDNS、ttyd、vlmcsd、banip、EQoS、watchcat、定时重启、wrtbwmon、UPnP、Samba4、LuCI 中文。无 OpenClash、无 SmartDNS。256MB RAM，避免 HomeProxy + ZeroTier + Tailscale 三者同时满载。
+        - Tailscale 无 LuCI 界面，SSH 执行 tailscale up 登录；刷后服务自启但未登录，尽快登录或停用。
+        - 刷机：已是本固件（board 名 asus,rt-ac42u）可经 LuCI 保留配置升级；从旧 LEDE（board 名 asus,rt-acrh17）首次刷入必须清配置并 SSH 强制刷，步骤见 README 实测记录。OpBoot 不受 sysupgrade 影响，救砖方法见 README。
+        - 默认地址 192.168.1.1，root 无密码，首次登录立即设置。
         EOF
         echo "status=success" >> $GITHUB_OUTPUT
 
